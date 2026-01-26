@@ -1,7 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const DB_FILE = path.join(__dirname, 'data.json');
+// Permite configurar o caminho do banco via variável de ambiente (útil para Volumes no Railway)
+const DB_FILE = process.env.DB_FILE_PATH || path.join(__dirname, 'data.json');
 
 // Dados iniciais padrão
 const DEFAULT_DATA = {
