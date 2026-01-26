@@ -1,0 +1,10 @@
+{
+  "build": {
+    "builder": "NIXPACKS",
+    "buildCommand": "cd backend && npm install && npm start",
+    "startCommand": "cd backend && npm start"
+  },
+  "deploy": {
+    "startCommand": "cd backend && npm start"
+  }
+}
