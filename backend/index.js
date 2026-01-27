@@ -27,6 +27,11 @@ initBot(io, (newOrder) => {
 
 // --- ROUTES ---
 
+// Health Check
+app.get('/', (req, res) => {
+  res.send('Backend is running!');
+});
+
 // Evolution API Webhook
 app.post('/webhook/evolution', (req, res) => {
     handleEvolutionWebhook(req, io, (newOrder) => {
