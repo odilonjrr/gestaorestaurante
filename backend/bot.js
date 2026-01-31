@@ -144,47 +144,52 @@ const handleEvolutionWebhook = async (req, io, onNewOrder) => {
 // Lógica de Processamento (IA / Regras)
 // Esta função é agnóstica à plataforma (Local ou Evolution)
 const processMessageLogic = async (from, text) => {
-    // Aqui vai a lógica que já existia ou nova lógica de IA
-    // Simplificado para exemplo, mantendo a estrutura original se possível
-    
+    // Busca configurações dinâmicas (prioridade: Banco de Dados > Variável de Ambiente)
+    const settings = db.getSettings() || {};
+    const currentApiKey = settings.apiKey || OPENAI_API_KEY;
+    const currentAssistantId = settings.assistantId || ASSISTANT_ID; // Se quiser permitir configurar ID também
+    const systemPrompt = settings.prompt || "Você é um assistente virtual de um restaurante.";
+
     // Se tivermos IA configurada
-    if (OPENAI_API_KEY && ASSISTANT_ID) {
+    if (currentApiKey && currentAssistantId) {
         try {
             // Cria thread se não existir
             if (!sessions[from]) sessions[from] = { threadId: null };
             
             if (!sessions[from].threadId) {
-                const thread = await openai.beta.threads.create();
+                const thread = await openai.beta.threads.create(); // Nota: Precisamos instanciar OpenAI com a key dinâmica se mudar
                 sessions[from].threadId = thread.id;
             }
+            
+            // ATENÇÃO: A instância 'openai' foi criada no topo com a ENV VAR.
+            // Precisamos recriar a instância se a chave vier do banco.
+            const currentOpenAI = new OpenAI({ apiKey: currentApiKey });
 
             // Adiciona mensagem
-            await openai.beta.threads.messages.create(sessions[from].threadId, {
+            await currentOpenAI.beta.threads.messages.create(sessions[from].threadId, {
                 role: "user",
                 content: text
             });
 
             // Roda o assistente
-            const run = await openai.beta.threads.runs.create(sessions[from].threadId, {
-                assistant_id: ASSISTANT_ID
+            const run = await currentOpenAI.beta.threads.runs.create(sessions[from].threadId, {
+                assistant_id: currentAssistantId,
+                instructions: systemPrompt // Sobrescreve instruções se fornecido
             });
 
             // Aguarda conclusão (polling simples)
-            let runStatus = await openai.beta.threads.runs.retrieve(sessions[from].threadId, run.id);
+            let runStatus = await currentOpenAI.beta.threads.runs.retrieve(sessions[from].threadId, run.id);
             while (runStatus.status !== 'completed') {
                 await new Promise(resolve => setTimeout(resolve, 1000));
-                runStatus = await openai.beta.threads.runs.retrieve(sessions[from].threadId, run.id);
+                runStatus = await currentOpenAI.beta.threads.runs.retrieve(sessions[from].threadId, run.id);
                 
                 if (runStatus.status === 'failed') throw new Error('Falha na execução do assistente');
             }
 
             // Pega mensagens
-            const messages = await openai.beta.threads.messages.list(sessions[from].threadId);
+            const messages = await currentOpenAI.beta.threads.messages.list(sessions[from].threadId);
             const lastMessage = messages.data[0].content[0].text.value;
 
-            // Tenta extrair JSON de pedido da resposta da IA se houver
-            // (Assumindo que o prompt do sistema instrui a retornar JSON para pedidos)
-            // Lógica simplificada:
             return { text: lastMessage };
 
         } catch (error) {
@@ -194,7 +199,7 @@ const processMessageLogic = async (from, text) => {
     }
 
     // Fallback simples se sem IA
-    return { text: `Você disse: ${text}. (Configure a OpenAI para inteligência real)` };
+    return { text: `Você disse: ${text}. (Configure a OpenAI no Menu ou Variáveis de Ambiente para inteligência real)` };
 };
 
 // Getters
